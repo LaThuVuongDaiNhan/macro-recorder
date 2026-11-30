@@ -21,6 +21,7 @@ Muốn chia sẻ: gửi file trong thư mục `macros\`. Người nhận thả f
 | An toàn | Bỏ qua thao tác do phần mềm khác giả lập; dừng giữa chừng thì tự nhả mọi phím và nút chuột đang giữ |
 | Khác màn hình | Lưu độ phân giải lúc ghi; phát trên máy khác thì hỏi có co giãn toạ độ theo tỉ lệ không |
 | DPI | Dùng toạ độ vật lý (per-monitor DPI) nên không lệch trên màn hình phóng to 125%, 150% |
+| Xoay camera trong game | Ghi thêm độ dịch chuyển thô của chuột bằng **Raw Input**, phát lại bằng di chuột tương đối (game 3D như Roblox đọc kiểu này). Lúc phát, nếu game đang ẩn/khoá con trỏ thì không kéo con trỏ về toạ độ để khỏi giành chuột với game |
 
 ## Định dạng file `.macro`
 ```
@@ -33,10 +34,10 @@ Muốn chia sẻ: gửi file trong thư mục `macros\`. Người nhận thả f
 250.118 D 960 540 1      ← nhấn chuột trái
 311.904 U 960 540 1      ← nhả chuột trái
 ```
-Loại: `M` di chuột, `D`/`U` nhấn/nhả chuột (1 trái, 2 phải, 3 giữa, 4–5 nút phụ), `W`/`H` lăn dọc/ngang, `KD`/`KU` nhấn/nhả phím (vk, scancode, extended).
+Loại: `M` di chuột (toạ độ), `L` di chuột tương đối (dx, dy, dùng để xoay camera), `D`/`U` nhấn/nhả chuột (1 trái, 2 phải, 3 giữa, 4–5 nút phụ), `W`/`H` lăn dọc/ngang, `KD`/`KU` nhấn/nhả phím (vk, scancode, extended).
 
 ## Giới hạn
 - Phát lại **đúng thao tác**, nhưng nếu cửa sổ nằm chỗ khác hoặc ứng dụng tải chậm hơn lúc ghi thì kết quả có thể khác.
-- Game 3D đọc chuột kiểu raw input có thể không nhận được thao tác di chuột (xoay camera).
+- Cần AutoHotkey v2 bản 64-bit (bản cài mặc định).
 - Ứng dụng chạy quyền Administrator thì script cũng phải chạy bằng quyền Administrator.
 - Dùng macro trong game online có thể vi phạm điều khoản của game.

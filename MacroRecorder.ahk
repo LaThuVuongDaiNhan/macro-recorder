@@ -11,6 +11,8 @@
 ;     QueryPerformanceCounter (chính xác dưới 1 ms).
 ;   - Phát: chờ tới đúng mốc thời gian của từng sự kiện (ngủ thô + quay vòng
 ;     chờ ở vài ms cuối), rồi gửi lại bằng SendInput / SetCursorPos.
+;   - Xoay camera trong game: ghi thêm độ dịch chuyển thô của chuột (Raw Input)
+;     và phát lại bằng di chuột tương đối, vì game 3D đọc kiểu này chứ không đọc vị trí con trỏ.
 ;   - Lưu: mỗi macro là một file .macro dạng text, gửi cho người khác được.
 ; ============================================================================
 #Requires AutoHotkey v2.0
@@ -39,6 +41,7 @@ BuildGui()
 RefreshList()
 Hotkey(HK_REC, ToggleRecord)
 Hotkey(HK_PLAY, TogglePlay, "T2")   ; T2: bấm lần nữa khi đang phát thì dừng được
+OnMessage(0x00FF, OnRawInput)        ; WM_INPUT: độ dịch chuyển thô của chuột (xoay camera)
 
 ; ============================================================================
 ;  Tiện ích
@@ -100,6 +103,7 @@ StartRecord() {
     Rec.mCb := CallbackCreate(MouseProc, "F", 3)
     Rec.t0 := Now()
     Rec.on := true
+    RawMouse(true)
     Rec.kHook := DllCall("SetWindowsHookExW", "int", 13, "ptr", Rec.kCb, "ptr", hMod, "uint", 0, "ptr")
     Rec.mHook := DllCall("SetWindowsHookExW", "int", 14, "ptr", Rec.mCb, "ptr", hMod, "uint", 0, "ptr")
 
@@ -112,6 +116,7 @@ StopRecord(save := true) {
     if !Rec.on
         return
     Rec.on := false
+    RawMouse(false)
     DllCall("UnhookWindowsHookEx", "ptr", Rec.kHook)
     DllCall("UnhookWindowsHookEx", "ptr", Rec.mHook)
     CallbackFree(Rec.kCb)
@@ -178,13 +183,61 @@ MouseProc(nCode, wParam, lParam) {
     return DllCall("CallNextHookEx", "ptr", 0, "int", nCode, "uptr", wParam, "ptr", lParam, "ptr")
 }
 
+; ----------------------------------------------------------------------------
+;  Xoay camera: Raw Input
+;  Game 3D (Roblox, game bắn súng...) khoá/ẩn con trỏ và đọc thẳng độ dịch chuyển của
+;  chuột. Nên ngoài vị trí con trỏ, ta ghi thêm độ dịch chuyển thô: sự kiện "L dx dy".
+; ----------------------------------------------------------------------------
+RawMouse(on) {
+    ; RAWINPUTDEVICE { usUsagePage, usUsage, dwFlags, hwndTarget }: 1/2 = chuột
+    rid := Buffer(8 + A_PtrSize, 0)
+    NumPut("ushort", 1, rid, 0)
+    NumPut("ushort", 2, rid, 2)
+    NumPut("uint", on ? 0x100 : 0x1, rid, 4)                 ; RIDEV_INPUTSINK (nhận cả khi không có focus) / RIDEV_REMOVE
+    NumPut("ptr", on ? A_ScriptHwnd : 0, rid, 8)
+    DllCall("RegisterRawInputDevices", "ptr", rid, "uint", 1, "uint", rid.Size)
+}
+
+OnRawInput(wParam, lParam, msg, hwnd) {
+    global Rec
+    Critical                                 ; không để bị ngắt, tránh rơi mất dữ liệu chuột
+    if !Rec.on
+        return
+    static HDR := A_PtrSize = 8 ? 24 : 16    ; kích thước RAWINPUTHEADER
+    static buf := Buffer(64, 0)
+    size := buf.Size
+    r := DllCall("GetRawInputData", "ptr", lParam, "uint", 0x10000003, "ptr", buf, "uint*", &size, "uint", HDR, "uint")
+    if r = 0 || r = 0xFFFFFFFF
+        return
+    if NumGet(buf, 0, "uint") != 0           ; RIM_TYPEMOUSE
+        return
+    if NumGet(buf, 8, "ptr") = 0             ; hDevice = 0: chuột giả lập (kể cả do chính ta phát) -> bỏ qua
+        return
+    if NumGet(buf, HDR, "ushort") & 1        ; MOUSE_MOVE_ABSOLUTE (bút cảm ứng, remote desktop) -> bỏ qua
+        return
+    dx := NumGet(buf, HDR + 12, "int")
+    dy := NumGet(buf, HDR + 16, "int")
+    if dx || dy
+        Rec.events.Push([Now() - Rec.t0, "L", dx, dy, 0])
+}
+
+; Con trỏ có đang hiện không (game khoá camera thường ẩn con trỏ).
+; Kiểm tra lúc PHÁT chứ không phải lúc ghi, để luôn theo đúng trạng thái game ở thời điểm đó.
+CursorVisible() {
+    static ci := Buffer(A_PtrSize = 8 ? 24 : 20, 0)
+    NumPut("uint", ci.Size, ci, 0)
+    if !DllCall("GetCursorInfo", "ptr", ci)
+        return true
+    return NumGet(ci, 4, "uint") & 1         ; CURSOR_SHOWING
+}
+
 ; ============================================================================
 ;  LƯU / ĐỌC FILE
 ;  Định dạng: mỗi dòng "thời_gian_ms LOẠI a b c"
 ;    M x y 0        di chuột          D x y nút      nhấn nút chuột
 ;    U x y nút      nhả nút chuột     W x y delta    lăn chuột dọc
 ;    H x y delta    lăn chuột ngang   KD vk sc ext   nhấn phím
-;    KU vk sc ext   nhả phím
+;    KU vk sc ext   nhả phím          L dx dy 0      di chuột tương đối (xoay camera)
 ;  Dòng bắt đầu bằng ";" là thông tin / ghi chú.
 ; ============================================================================
 SaveMacro(name, events, screen) {
@@ -370,14 +423,20 @@ Fire(e, held, mapXY) {
     static UP   := [0x4, 0x10, 0x40, 0x100, 0x100]
     switch e[2] {
         case "M":
-            p := mapXY(e[3], e[4])
-            DllCall("SetCursorPos", "int", p[1], "int", p[2])
+            if CursorVisible() {                  ; game đang khoá/ẩn con trỏ thì vị trí vô nghĩa, để yên
+                p := mapXY(e[3], e[4])
+                DllCall("SetCursorPos", "int", p[1], "int", p[2])
+            }
+        case "L":
+            SendMouseMove(e[3], e[4])             ; xoay camera: di chuột tương đối, game đọc được
         case "D", "U":
             b := e[5]
             if b < 1 || b > 5
                 return
-            p := mapXY(e[3], e[4])
-            DllCall("SetCursorPos", "int", p[1], "int", p[2])
+            if CursorVisible() {                  ; con trỏ đang bị game khoá thì không kéo về toạ độ
+                p := mapXY(e[3], e[4])
+                DllCall("SetCursorPos", "int", p[1], "int", p[2])
+            }
             data := b >= 4 ? b - 3 : 0
             if e[2] = "D" {
                 SendMouse(DOWN[b], data)
@@ -388,8 +447,10 @@ Fire(e, held, mapXY) {
                     held.Delete("B" b)
             }
         case "W", "H":
-            p := mapXY(e[3], e[4])
-            DllCall("SetCursorPos", "int", p[1], "int", p[2])
+            if CursorVisible() {
+                p := mapXY(e[3], e[4])
+                DllCall("SetCursorPos", "int", p[1], "int", p[2])
+            }
             SendMouse(e[2] = "W" ? 0x800 : 0x1000, e[5])
         case "KD":
             SendKey(e[3], e[4], e[5], false)
@@ -418,6 +479,17 @@ SendMouse(flags, data := 0) {
     NumPut("uint", 0, buf, 0)                 ; INPUT_MOUSE
     NumPut("int", data, buf, off + 8)         ; mouseData
     NumPut("uint", flags, buf, off + 12)      ; dwFlags
+    DllCall("SendInput", "uint", 1, "ptr", buf, "int", sz)
+}
+
+; Di chuột tương đối (MOUSEEVENTF_MOVE): tạo ra dữ liệu chuột thô mà game dùng để xoay camera
+SendMouseMove(dx, dy) {
+    static sz := A_PtrSize = 8 ? 40 : 28, off := A_PtrSize
+    buf := Buffer(sz, 0)
+    NumPut("uint", 0, buf, 0)                 ; INPUT_MOUSE
+    NumPut("int", dx, buf, off)               ; dx
+    NumPut("int", dy, buf, off + 4)           ; dy
+    NumPut("uint", 0x1, buf, off + 12)        ; MOUSEEVENTF_MOVE
     DllCall("SendInput", "uint", 1, "ptr", buf, "int", sz)
 }
 
