@@ -10,6 +10,12 @@ Ghi lại thao tác bàn phím và chuột, rồi phát lại đúng thứ tự 
    - **Nghỉ (giây)** để trống hoặc 0: macro chỉ chạy **1 lần**, bỏ qua ô Lặp.
    - **Nghỉ** từ **1 đến 100 giây**: chạy đủ số lần trong ô **Lặp**, giữa hai lần nghỉ đúng số giây đã nhập. Ô **Lặp = 0** là **lặp vô hạn** cho tới khi bấm F10. Lúc nghỉ có đồng hồ đếm ngược ở góc màn hình, bấm **F10** vẫn dừng được ngay.
 
+5. **Canh màn hình** (chạy macro ngay khi màn hình load xong):
+   - Chọn macro, bấm **🎯 Đặt điểm canh**. Mở màn hình lúc đã load xong, di chuột tới vài chỗ đặc trưng (chữ, nút, icon) rồi bấm **F8** ở mỗi chỗ (nên 2–4 điểm). Mỗi điểm đã lấy hiện một **chấm đỏ có số** ngay tại đó. Bấm nhầm thì **Backspace** để xoá điểm vừa lấy. Bấm **Enter** khi xong, **Esc** để huỷ.
+   - Chọn **Có** = chạy khi màn hình đó xuất hiện (thường dùng), **Không** = chạy khi màn hình đó biến mất (khi bạn lấy điểm ở màn hình loading).
+   - Bấm **F10**: macro chờ tới khi màn hình khớp liên tục 0,3 giây rồi mới chạy. Với **Lặp** > 1 hoặc **Lặp = 0** (canh mãi), sau mỗi lần chạy nó chờ màn hình đổi đi (load lại) rồi khớp lần nữa mới chạy tiếp, nên không chạy lặp liên tục khi màn hình đứng yên.
+   - Bỏ tick **Chờ màn hình khớp điểm canh** nếu muốn phát ngay như cũ. Sai lệch màu cho phép (`TRIG_TOL`) và thời gian khớp (`TRIG_STABLE`) chỉnh được ở đầu file script.
+
 Muốn chia sẻ: gửi file trong thư mục `macros\`. Người nhận thả file vào thư mục `macros\` của họ rồi bấm ↻ Làm mới.
 
 ## Cách hoạt động
